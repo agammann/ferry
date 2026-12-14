@@ -27,3 +27,12 @@ test('mismatched component nesting fails clearly', () => {
   const source = event('BEGIN:VALARM\nDESCRIPTION:Reminder\nEND:VTODO');
   assert.throws(() => parse(source), /Mismatched calendar component delimiters/);
 });
+
+test('report distinguishes dropped, empty and changed values without changing JSON', () => {
+  const report = compare(event('DESCRIPTION:Bring a notebook\nSUMMARY:Tea & toast'), event('SUMMARY:'));
+  const page = html(report);
+  assert.match(page, /DESCRIPTION.*Before.*Bring a notebook.*After.*Missing/);
+  assert.match(page, /Tea &amp; toast.*After.*Empty/);
+  assert.doesNotMatch(page, /<pre>|inputSha256/);
+  assert.doesNotMatch(JSON.stringify(report), /Bring a notebook/);
+});

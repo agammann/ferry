@@ -26,3 +26,14 @@ test('mistaken text input fails before either report is created', () => setup(({
   assert.equal(existsSync(out), false);
   assert.equal(existsSync(out + '.html'), false);
 }));
+
+test('sample summarizes changes without event text only after saving', () => setup(({dir}) => {
+  const args = ['examples/before.ics', 'examples/after.ics', join(dir, 'report.json')];
+  const result = run(...args);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Raw findings: 1 changed, 0 preserved, 0 unverifiable/);
+  assert.match(result.stdout, /Changed fields: DESCRIPTION/);
+  assert.match(result.stdout, /Occurrence findings .*1 changed/);
+  assert.doesNotMatch(result.stdout, /notebook|demo-1/);
+  assert.equal(run(...args).stdout, '');
+}));
