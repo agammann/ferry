@@ -40,7 +40,7 @@ function instant(value, parameters) {
   const n=value.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(Z?)$/); const target=Date.UTC(+n[1],+n[2]-1,+n[3],+n[4],+n[5],+n[6]);
   if(new Date(target).toISOString().slice(0,19).replace(/[-:]/g,'') !== value.slice(0,15)) throw Error('Invalid date-time');
   if(value.endsWith('Z')) { if(parameters.length) throw Error('UTC date-time has parameters'); return target; }
-  if(parameters.length !== 1 || !parameters[0].startsWith('TZID=')) throw Error('Floating or unsupported date-time');
+  if(parameters.length !== 1 || !/^TZID=/i.test(parameters[0])) throw Error('Floating or unsupported date-time');
   const zone=parameters[0].slice(5); let fmt;
   try { fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}); } catch { throw Error('Unknown time zone: '+zone); }
   const local = t => { const p=Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value])); return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second); };

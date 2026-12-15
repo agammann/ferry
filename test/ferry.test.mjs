@@ -36,3 +36,16 @@ test('report distinguishes dropped, empty and changed values without changing JS
   assert.doesNotMatch(page, /<pre>|inputSha256/);
   assert.doesNotMatch(JSON.stringify(report), /Bring a notebook/);
 });
+
+test('raw comparison ignores property name case but preserves value case', () => {
+  const source = event('SUMMARY:Workshop');
+  const renamed = source.replace('UID:', 'uid:').replace('SUMMARY:', 'summary:');
+  assert.equal(compare(source, renamed).findings[0].status, 'preserved');
+  assert.deepEqual(compare(source, renamed.replace('Workshop', 'workshop')).findings[0].changedFields, ['SUMMARY']);
+  assert.equal(compare(source, renamed.replace('uid:one', 'uid:One')).findings.length, 2);
+});
+
+test('raw comparison ignores TZID parameter name case', () => {
+  const source = event('DTSTART;TZID=America/New_York:20270315T090000\nDTEND;TZID=America/New_York:20270315T100000');
+  assert.equal(compare(source, source.replaceAll('TZID=', 'tzid=')).findings[0].status, 'preserved');
+});

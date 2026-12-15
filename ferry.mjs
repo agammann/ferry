@@ -26,9 +26,12 @@ export function parse(text) {
     if (line.startsWith('END:') && depth) { depth--; continue; }
     if (line === 'END:VEVENT') { events.push(event); event = null; continue; }
     const colon = line.indexOf(':'); if (colon < 1) { if (line) event.unknown.push(line); continue; }
-    const key = line.slice(0, colon).split(';')[0].toUpperCase();
+    const name = line.slice(0, colon).split(';')[0];
+    const key = name.toUpperCase();
     if (depth || !supported.has(key)) { if (!ignored.has(key)) event.unknown.push(line); continue; }
-    (event.fields[key] ??= []).push(line.slice(0, colon) + ':' + line.slice(colon + 1));
+    const rest = line.slice(name.length);
+    (event.fields[key] ??= []).push(key + (key === 'DTSTART' || key === 'DTEND'
+      ? rest.replace(/^;TZID=/i, ';TZID=') : rest));
   }
   if (event) throw Error('Unterminated VEVENT');
   return events;

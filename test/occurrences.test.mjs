@@ -26,3 +26,11 @@ test('mixed-case components keep occurrence and timezone handling', () => {
 });
 test('missing override status with explicit master status is unverifiable',()=>{const a=event('DTSTART:20270310T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nSTATUS:TENTATIVE').replace('END:VCALENDAR','BEGIN:VEVENT\nUID:a\nRECURRENCE-ID:20270311T090000Z\nDTSTART:20270311T110000Z\nEND:VEVENT\nEND:VCALENDAR'); const b=a.replace('STATUS:TENTATIVE','STATUS:CONFIRMED'); const result=auditOccurrences(a,b,'2027-03-11','2027-03-12').findings[0]; assert.equal(result.status,'unverifiable'); assert.match(result.reason,/status/i);});
 test('explicit exception statuses are compared',()=>{const a=event('DTSTART:20270310T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nSTATUS:TENTATIVE').replace('END:VCALENDAR','BEGIN:VEVENT\nUID:a\nRECURRENCE-ID:20270311T090000Z\nDTSTART:20270311T110000Z\nSTATUS:TENTATIVE\nEND:VEVENT\nEND:VCALENDAR'); const b=a.replace(/STATUS:TENTATIVE/g,'STATUS:CONFIRMED'); assert.equal(auditOccurrences(a,b,'2027-03-11','2027-03-12').findings[0].status,'changed');});
+
+test('TZID parameter name case does not change a local occurrence', () => {
+  const source = event('DTSTART;TZID=America/New_York:20270315T090000\nDTEND;TZID=America/New_York:20270315T100000');
+  const result = audit(source, source.replaceAll('TZID=', 'tzid='));
+  assert.equal(result.status, 'preserved');
+  assert.equal(result.after[0].start, '2027-03-15T13:00:00.000Z');
+  assert.equal(result.after[0].end, '2027-03-15T14:00:00.000Z');
+});
