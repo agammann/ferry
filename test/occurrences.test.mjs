@@ -105,3 +105,22 @@ test('recurrence override TEXT decodes independently of inherited fields', () =>
   assert.equal(result.status, 'preserved');
   assert.deepEqual(result.after.map(occurrence => occurrence.fields.DESCRIPTION), ['Original', 'New\nLine']);
 });
+
+test('explicit DATE-TIME preserves UTC and IANA TZID instants', () => {
+  for (const [parameter, suffix] of [['', 'Z'], [';TZID=America/New_York', '']]) {
+    const source = event('DTSTART' + parameter + ':20270310T090000' + suffix +
+      '\nDTEND' + parameter + ':20270310T093000' + suffix);
+    const explicit = source.replace('DTSTART', 'DTSTART;VALUE=DATE-TIME')
+      .replace('20270310T090000' + suffix + '\nDTEND' + parameter + ':',
+        '20270310T090000' + suffix + '\nDTEND' + parameter + ';value=date-time:');
+    assert.equal(audit(source, explicit).status, 'preserved');
+  }
+});
+
+test('DATE-TIME does not relax UTC, duplicate or other parameter guards', () => {
+  const source = event('DTSTART:20270310T090000Z');
+  for (const suffix of [';VALUE=DATE', ';VALUE=DATE-TIME;value=date-time',
+    ';VALUE=DATE-TIME;TZID=America/New_York', ';VALUE=DATE-TIME;X-OTHER=1']) {
+    assert.equal(audit(source, source.replace('DTSTART:', 'DTSTART' + suffix + ':')).status, 'unverifiable');
+  }
+});
