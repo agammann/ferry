@@ -9,6 +9,17 @@ node ferry.mjs examples/before.ics examples/after.ics report.json 2027-01-01 202
 node --test
 ```
 
+The first command prints this abbreviated summary. The file path depends on your working directory.
+
+```text
+Events: 1 before, 1 after
+Raw findings: 1 changed, 0 preserved, 0 unverifiable
+Changed fields: DESCRIPTION
+…
+Wrote report.json and report.json.html
+Open HTML report: file:///…/report.json.html
+```
+
 After both reports are saved, follow the `file://` link in a terminal that supports local links, or open `report.json.html` in your browser. Ferry prints the link to stderr and leaves the browser closed. The summary on stdout and the JSON report stay unchanged.
 
 Use the HTML report to compare changed fields side by side and expand changed occurrences. **Missing** means the field is absent. **Empty** means it is present without a value. The JSON report retains the machine-readable findings. The sample identifies a description that disappeared after migration. For your own exports, replace the two example paths, choose an unused JSON output name and supply the UTC start and exclusive end dates as `YYYY-MM-DD`. Each input needs complete `VCALENDAR` framing. Ferry recognizes case-insensitive component markers. A well-framed calendar with zero `VEVENT` components has an event count of zero. Text files and malformed component boundaries fail before output creation. [iCalendar specification](https://www.rfc-editor.org/rfc/rfc5545#section-3.1)
