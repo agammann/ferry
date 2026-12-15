@@ -43,7 +43,8 @@ function instant(value, parameters) {
   if (parameters.length - dateTimeParameters.length > 1) throw Error('Duplicate date-time value parameter');
   if(value.endsWith('Z')) { if(dateTimeParameters.length) throw Error('UTC date-time has parameters'); return target; }
   if(dateTimeParameters.length !== 1 || !/^TZID=/i.test(dateTimeParameters[0])) throw Error('Floating or unsupported date-time');
-  const zone=dateTimeParameters[0].slice(5); let fmt;
+  const tzid=dateTimeParameters[0].slice(5);
+  const zone=tzid.replace(/^"([^"]+)"$/, '$1'); let fmt;
   try { fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}); } catch { throw Error('Unknown time zone: '+zone); }
   const local = t => { const p=Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value])); return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second); };
   const offsets=new Set(); for(let h=-36;h<=36;h+=6) { const t=target+h*3600000; offsets.add(local(t)-t); }

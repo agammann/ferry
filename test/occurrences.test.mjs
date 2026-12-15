@@ -124,3 +124,15 @@ test('DATE-TIME does not relax UTC, duplicate or other parameter guards', () => 
     assert.equal(audit(source, source.replace('DTSTART:', 'DTSTART' + suffix + ':')).status, 'unverifiable');
   }
 });
+
+test('quoted IANA TZID preserves occurrence start and end', () => {
+  const source = event('DTSTART;TZID=America/New_York:20270310T090000\nDTEND;TZID=America/New_York:20270310T093000');
+  const quoted = source.replaceAll('TZID=America/New_York', 'TZID="America/New_York"');
+  assert.equal(audit(source, quoted).status, 'preserved');
+  for (const bad of ['"America/New_York', 'America/New_York"', '""America/New_York""',
+    '"America/New_York";TZID=America/New_York', '"Not/A_Zone"', '""']) {
+    assert.equal(audit(source, source.replaceAll('TZID=America/New_York', 'TZID=' + bad)).status, 'unverifiable');
+  }
+  const utc = event('DTSTART:20270310T090000Z');
+  assert.equal(audit(utc, utc.replace('DTSTART:', 'DTSTART;TZID="America/New_York":')).status, 'unverifiable');
+});
