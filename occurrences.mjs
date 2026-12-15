@@ -64,21 +64,46 @@ function parse(lines) {
 const one=(e,name,required=false)=> { const p=e.filter(x=>x.name===name); if(p.length>1 || (required && p.length!==1)) throw Error('Invalid or repeated '+name); return p[0]; };
 function time(p) { if(!p) throw Error('Missing date-time'); return instant(p.value,p.parameters); }
 function shifted(p,days) { const match=p.value.match(/^(\d{8})T(\d{6})(Z?)$/); if(!match) throw Error('Unsupported date-time'); const d=new Date(Date.UTC(+match[1].slice(0,4),+match[1].slice(4,6)-1,+match[1].slice(6,8)+days)); return {...p,value:d.toISOString().slice(0,10).replace(/-/g,'')+'T'+match[2]+match[3]}; }
+const upperToken = value => value.replace(/[a-z]/g, c => c.toUpperCase());
+function statusValue(property, reason) {
+  if (!property) return undefined;
+  const value = upperToken(property.value);
+  if (property.parameters.length || !['CONFIRMED', 'TENTATIVE', 'CANCELLED'].includes(value)) throw Error(reason);
+  return value;
+}
 function expand(group, start, end, budget) {
   if(group.some(e=>e.some(p=>!known.has(p.name)))) throw Error('Unsupported event property or component');
   const masters=group.filter(e=>!one(e,'RECURRENCE-ID')); if(masters.length!==1) throw Error('Missing or duplicate master');
   const master=masters[0], dt=one(master,'DTSTART',true), duration=one(master,'DTEND') ? time(one(master,'DTEND'))-time(dt) : null;
   if(duration!==null && duration<0) throw Error('Negative duration');
   const fields={}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(master,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); fields[k]=p.value; } }
-  const status=one(master,'STATUS'); if(status && (status.parameters.length || !['CONFIRMED','TENTATIVE','CANCELLED'].includes(status.value))) throw Error('Unsupported status');
+  const status=statusValue(one(master,'STATUS'), 'Unsupported status');
   const rr=one(master,'RRULE'); let count=1, step=1;
-  if(rr) { if(rr.parameters.length) throw Error('Unsupported RRULE parameters'); const entries=rr.value.split(';').map(x=>x.split('=')); if(entries.some(x=>x.length!==2)) throw Error('Malformed RRULE'); const rule=Object.fromEntries(entries); if(entries.length!==Object.keys(rule).length || Object.keys(rule).some(k=>!['FREQ','COUNT','INTERVAL'].includes(k)) || !['DAILY','WEEKLY'].includes(rule.FREQ) || !/^\d+$/.test(rule.COUNT||'')) throw Error('Only DAILY/WEEKLY COUNT rules are supported'); count=+rule.COUNT; const interval=rule.INTERVAL||'1'; if(!/^[1-9]\d*$/.test(interval) || count<1 || count>10000) throw Error('Invalid recurrence bounds'); step=(rule.FREQ==='WEEKLY'?7:1)*+interval; }
+  if (rr) {
+    if (rr.parameters.length) throw Error('Unsupported RRULE parameters');
+    const entries = rr.value.split(';').map(part => part.split('='));
+    if (entries.some(entry => entry.length !== 2)) throw Error('Malformed RRULE');
+    const rule = Object.fromEntries(entries.map(([name, value]) => [upperToken(name), value]));
+    const frequency = upperToken(rule.FREQ ?? '');
+    if (entries.length !== Object.keys(rule).length ||
+        Object.keys(rule).some(name => !['FREQ', 'COUNT', 'INTERVAL'].includes(name)) ||
+        !['DAILY', 'WEEKLY'].includes(frequency) || !/^\d+$/.test(rule.COUNT ?? '')) {
+      throw Error('Only DAILY/WEEKLY COUNT rules are supported');
+    }
+    count = Number(rule.COUNT);
+    const interval = rule.INTERVAL ?? '1';
+    step = (frequency === 'WEEKLY' ? 7 : 1) * Number(interval);
+    if (!/^\d+$/.test(interval) || step < 1 || !Number.isSafeInteger(step) ||
+        count < 1 || count > 10000 || !Number.isSafeInteger((count - 1) * step)) {
+      throw Error('Invalid recurrence bounds');
+    }
+  }
   const excluded=new Set(); for(const p of master.filter(x=>x.name==='EXDATE')) for(const v of p.value.split(',')) excluded.add(time({...p,value:v}));
   const overrides=new Map(); for(const e of group.filter(x=>x!==master)) { if(e.some(p=>['RRULE','EXDATE'].includes(p.name))) throw Error('Unsupported recurrence on override'); const id=time(one(e,'RECURRENCE-ID',true)); if(overrides.has(id)) throw Error('Duplicate recurrence override'); overrides.set(id,e); }
   const found=new Set(), occurrences=[];
   for(let i=0;i<count;i++) { const original=time(shifted(dt,i*step)); const over=overrides.get(original); if(over) found.add(original); if(excluded.has(original) && over) throw Error('Conflicting exclusion and override'); if(excluded.has(original)) continue;
-    let actual=original, f=fields, dur=duration, state=status?.value;
-    if(over) { const st=one(over,'STATUS'); if(st && (st.parameters.length || !['CONFIRMED','TENTATIVE','CANCELLED'].includes(st.value))) throw Error('Unsupported override status'); if(!st && status) throw Error('Override omits status while master specifies status; effective status is uncertain'); state=st?.value; if(state!=='CANCELLED') { actual=time(one(over,'DTSTART',true)); const finish=one(over,'DTEND'); dur=finish ? time(finish)-actual : duration; f={...fields}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(over,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); f[k]=p.value; } } } }
+    let actual=original, f=fields, dur=duration, state=status;
+    if(over) { const st=statusValue(one(over,'STATUS'), 'Unsupported override status'); if(!st && status) throw Error('Override omits status while master specifies status; effective status is uncertain'); state=st; if(state!=='CANCELLED') { actual=time(one(over,'DTSTART',true)); const finish=one(over,'DTEND'); dur=finish ? time(finish)-actual : duration; f={...fields}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(over,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); f[k]=p.value; } } } }
     if(state==='CANCELLED') continue; if(dur!==null && dur<0) throw Error('Negative duration'); if(actual>=start && actual<end) { const occurrence={original:new Date(original).toISOString(),start:new Date(actual).toISOString(),end:dur===null?null:new Date(actual+dur).toISOString(),status:state||null,fields:f}; budget.remaining-=Buffer.byteLength(JSON.stringify(occurrence),'utf8')+1; if(budget.remaining<0) throw new BudgetExceeded('Occurrence output budget exceeded'); occurrences.push(occurrence); }
   }
   if([...overrides.keys()].some(k=>!found.has(k))) throw Error('Orphan recurrence override');

@@ -55,3 +55,26 @@ test('explicit override DTEND takes precedence over the master duration', () => 
   assert.equal(result.before[1].end, '2027-03-14T09:00:00.000Z');
   assert.equal(result.after[1].end, '2027-03-14T08:00:00.000Z');
 });
+
+test('supported RRULE tokens and statuses ignore case and numeric padding', () => {
+  const source = event('DTSTART:20270310T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nSTATUS:CONFIRMED\nSUMMARY:Workshop');
+  const variant = source.replace('FREQ=DAILY;COUNT=2', 'fReQ=daily;count=002;interval=01')
+    .replace('STATUS:CONFIRMED', 'STATUS:confirmed');
+  assert.equal(audit(source, variant).status, 'preserved');
+  assert.equal(audit(source, variant.replace('Workshop', 'workshop')).status, 'changed');
+  const withOverride = input => input.replace('END:VCALENDAR',
+    'BEGIN:VEVENT\nUID:a\nRECURRENCE-ID:20270311T090000Z\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR');
+  const overridden = audit(withOverride(source), withOverride(variant).replace('STATUS:CANCELLED', 'STATUS:cancelled'));
+  assert.equal(overridden.status, 'preserved');
+  assert.equal(overridden.after.length, 1);
+});
+
+test('normalizing RRULE keeps duplicate and invalid bounds guards', () => {
+  const source = event('DTSTART:20270310T090000Z\nRRULE:FREQ=WEEKLY;COUNT=2');
+  for (const rule of ['FREQ=WEEKLY;freq=weekly;COUNT=2', 'FREQ=WEEKLY;COUNT=00',
+    'FREQ=WEEKLY;COUNT=10001', 'FREQ=WEEKLY;COUNT=2;INTERVAL=',
+    'FREQ=WEEKLY;COUNT=2;INTERVAL=00', 'FREQ=WEEKLY;COUNT=2;INTERVAL=9999999999999999999999']) {
+    assert.equal(audit(source, source.replace('FREQ=WEEKLY;COUNT=2', rule)).status, 'unverifiable', rule);
+  }
+  assert.equal(audit(source, source.replace('FREQ=WEEKLY;COUNT=2', 'freq=weekly;count=02;interval=0001')).status, 'preserved');
+});
