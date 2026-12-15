@@ -143,5 +143,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (fields.size) console.log(`Changed fields: ${[...fields].join(', ')}`);
     console.log(`Occurrence findings (selected window): ${summarize(report.occurrenceAudit.findings)}`);
     console.log(`Wrote ${output} and ${output}.html`);
+    console.error(`Open HTML report: ${pathToFileURL(output + '.html').href}`);
   } catch (e) { console.error(e.message); process.exitCode = 1; }
 }

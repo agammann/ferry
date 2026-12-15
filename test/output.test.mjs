@@ -37,3 +37,21 @@ test('sample summarizes changes without event text only after saving', () => set
   assert.doesNotMatch(result.stdout, /notebook|demo-1/);
   assert.equal(run(...args).stdout, '');
 }));
+
+test('the HTML link resolves to the saved file and appears only on success', () => setup(({ dir, a, b }) => {
+  const name = 'my report #1 %.json';
+  const runHere = () => spawnSync(process.execPath, [cli, a, b, name, '2027-01-01', '2028-01-01'], {
+    cwd: dir, encoding: 'utf8'
+  });
+  const result = runHere();
+  assert.equal(result.status, 0);
+  const link = result.stderr.trim().match(/^Open HTML report: (file:\/\/\S+)$/);
+  assert.ok(link);
+  assert.equal(readFileSync(new URL(link[1]), 'utf8'), readFileSync(join(dir, name + '.html'), 'utf8'));
+  assert.doesNotMatch(result.stdout, /file:\/\//);
+  assert.doesNotMatch(readFileSync(join(dir, name), 'utf8'), /file:\/\//);
+  const retry = runHere();
+  assert.equal(retry.status, 1);
+  assert.equal(retry.stdout, '');
+  assert.doesNotMatch(retry.stderr, /Open HTML report/);
+}));
