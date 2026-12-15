@@ -34,3 +34,24 @@ test('TZID parameter name case does not change a local occurrence', () => {
   assert.equal(result.after[0].start, '2027-03-15T13:00:00.000Z');
   assert.equal(result.after[0].end, '2027-03-15T14:00:00.000Z');
 });
+
+test('recurring DTEND preserves exact elapsed duration over DST', () => {
+  const source = event('DTSTART;TZID=America/New_York:20270313T010000\nDTEND;TZID=America/New_York:20270313T040000\nRRULE:FREQ=DAILY;COUNT=3');
+  const result = audit(source, source);
+  assert.equal(result.status, 'preserved');
+  assert.deepEqual(result.before.map(({ start, end }) => [start, end]), [
+    ['2027-03-13T06:00:00.000Z', '2027-03-13T09:00:00.000Z'],
+    ['2027-03-14T06:00:00.000Z', '2027-03-14T09:00:00.000Z'],
+    ['2027-03-15T05:00:00.000Z', '2027-03-15T08:00:00.000Z'],
+  ]);
+});
+
+test('explicit override DTEND takes precedence over the master duration', () => {
+  const source = event('DTSTART;TZID=America/New_York:20270313T010000\nDTEND;TZID=America/New_York:20270313T040000\nRRULE:FREQ=DAILY;COUNT=3');
+  const alternate = source.replace('END:VCALENDAR',
+    'BEGIN:VEVENT\nUID:a\nRECURRENCE-ID;TZID=America/New_York:20270314T010000\nDTSTART;TZID=America/New_York:20270314T010000\nDTEND;TZID=America/New_York:20270314T040000\nEND:VEVENT\nEND:VCALENDAR');
+  const result = audit(source, alternate);
+  assert.equal(result.status, 'changed');
+  assert.equal(result.before[1].end, '2027-03-14T09:00:00.000Z');
+  assert.equal(result.after[1].end, '2027-03-14T08:00:00.000Z');
+});
