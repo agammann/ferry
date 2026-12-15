@@ -13,7 +13,7 @@ assert.equal(audit(one).findings[0].status,'preserved');
 assert.equal(audit(one,cal(event('a',1,'changed'))).findings[0].status,'changed');
 assert.equal(audit(cal(event('a',4,'ordinary'))).findings[0].before.length,4);
 assert.throws(()=>audit(cal(event('a',500,'x'.repeat(4096)))),/Occurrence output budget exceeded/);
-assert.throws(()=>audit(cal(event('a',300,'\\'.repeat(1024)))),/Occurrence output budget exceeded/);
+assert.throws(()=>audit(cal(event('a',600,'\\'.repeat(1024)))),/Occurrence output budget exceeded/);
 const many=cal(Array.from({length:30},(_,i)=>event(`id${i}`,5,'x'.repeat(4000))).join(''));
 assert.throws(()=>audit(many),/Occurrence output budget exceeded/);
 const orphan=`BEGIN:VEVENT\nUID:bad\nRECURRENCE-ID:20300101T000000Z\nDTSTART:20300101T000000Z\nEND:VEVENT\n`;

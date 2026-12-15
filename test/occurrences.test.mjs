@@ -78,3 +78,30 @@ test('normalizing RRULE keeps duplicate and invalid bounds guards', () => {
   }
   assert.equal(audit(source, source.replace('FREQ=WEEKLY;COUNT=2', 'freq=weekly;count=02;interval=0001')).status, 'preserved');
 });
+
+test('iCalendar TEXT escapes are decoded once during occurrence comparison', () => {
+  const fields = String.raw`SUMMARY:Planning\\review
+DESCRIPTION:First line\nSecond line
+LOCATION:Main hall\, east\; level 2`;
+  const source = event('DTSTART:20270310T090000Z\n' + fields);
+  const same = source.replace(String.raw`\nSecond`, String.raw`\NSecond`);
+  const result = audit(source, same);
+  assert.equal(result.status, 'preserved');
+  assert.deepEqual(result.after[0].fields, {
+    SUMMARY: 'Planning\\review',
+    DESCRIPTION: 'First line\nSecond line',
+    LOCATION: 'Main hall, east; level 2',
+  });
+  assert.equal(audit(source, source.replace(String.raw`\nSecond`, String.raw`\\nSecond`)).status, 'changed');
+  assert.equal(audit(source, source.replace('Second line', 'second line')).status, 'changed');
+  assert.equal(audit(source, source.replace(String.raw`\nSecond`, String.raw`\qSecond`)).status, 'unverifiable');
+});
+
+test('recurrence override TEXT decodes independently of inherited fields', () => {
+  const master = event('DTSTART:20270310T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nDESCRIPTION:Original');
+  const source = master.replace('END:VCALENDAR',
+    'BEGIN:VEVENT\nUID:a\nRECURRENCE-ID:20270311T090000Z\nDTSTART:20270311T090000Z\nDESCRIPTION:New\\NLine\nEND:VEVENT\nEND:VCALENDAR');
+  const result = audit(source, source.replace('New\\NLine', 'New\\nLine'));
+  assert.equal(result.status, 'preserved');
+  assert.deepEqual(result.after.map(occurrence => occurrence.fields.DESCRIPTION), ['Original', 'New\nLine']);
+});

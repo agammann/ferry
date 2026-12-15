@@ -71,12 +71,19 @@ function statusValue(property, reason) {
   if (property.parameters.length || !['CONFIRMED', 'TENTATIVE', 'CANCELLED'].includes(value)) throw Error(reason);
   return value;
 }
+function textValue(value) {
+  return value.replace(/\\([\s\S])?/g, (_, escaped) => {
+    if (escaped === 'n' || escaped === 'N') return '\n';
+    if (escaped === '\\' || escaped === ',' || escaped === ';') return escaped;
+    throw Error('Unsupported TEXT escape');
+  });
+}
 function expand(group, start, end, budget) {
   if(group.some(e=>e.some(p=>!known.has(p.name)))) throw Error('Unsupported event property or component');
   const masters=group.filter(e=>!one(e,'RECURRENCE-ID')); if(masters.length!==1) throw Error('Missing or duplicate master');
   const master=masters[0], dt=one(master,'DTSTART',true), duration=one(master,'DTEND') ? time(one(master,'DTEND'))-time(dt) : null;
   if(duration!==null && duration<0) throw Error('Negative duration');
-  const fields={}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(master,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); fields[k]=p.value; } }
+  const fields={}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(master,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); fields[k]=textValue(p.value); } }
   const status=statusValue(one(master,'STATUS'), 'Unsupported status');
   const rr=one(master,'RRULE'); let count=1, step=1;
   if (rr) {
@@ -103,7 +110,7 @@ function expand(group, start, end, budget) {
   const found=new Set(), occurrences=[];
   for(let i=0;i<count;i++) { const original=time(shifted(dt,i*step)); const over=overrides.get(original); if(over) found.add(original); if(excluded.has(original) && over) throw Error('Conflicting exclusion and override'); if(excluded.has(original)) continue;
     let actual=original, f=fields, dur=duration, state=status;
-    if(over) { const st=statusValue(one(over,'STATUS'), 'Unsupported override status'); if(!st && status) throw Error('Override omits status while master specifies status; effective status is uncertain'); state=st; if(state!=='CANCELLED') { actual=time(one(over,'DTSTART',true)); const finish=one(over,'DTEND'); dur=finish ? time(finish)-actual : duration; f={...fields}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(over,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); f[k]=p.value; } } } }
+    if(over) { const st=statusValue(one(over,'STATUS'), 'Unsupported override status'); if(!st && status) throw Error('Override omits status while master specifies status; effective status is uncertain'); state=st; if(state!=='CANCELLED') { actual=time(one(over,'DTSTART',true)); const finish=one(over,'DTEND'); dur=finish ? time(finish)-actual : duration; f={...fields}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(over,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); f[k]=textValue(p.value); } } } }
     if(state==='CANCELLED') continue; if(dur!==null && dur<0) throw Error('Negative duration'); if(actual>=start && actual<end) { const occurrence={original:new Date(original).toISOString(),start:new Date(actual).toISOString(),end:dur===null?null:new Date(actual+dur).toISOString(),status:state||null,fields:f}; budget.remaining-=Buffer.byteLength(JSON.stringify(occurrence),'utf8')+1; if(budget.remaining<0) throw new BudgetExceeded('Occurrence output budget exceeded'); occurrences.push(occurrence); }
   }
   if([...overrides.keys()].some(k=>!found.has(k))) throw Error('Orphan recurrence override');
