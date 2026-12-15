@@ -9,6 +9,8 @@ node ferry.mjs examples/before.ics examples/after.ics report.json 2027-01-01 202
 node --test
 ```
 
+In `before.ics`, `DESCRIPTION` is `Bring a notebook`. `after.ics` omits the field, so the HTML report shows **Missing**. A line containing only `DESCRIPTION:` would show **Empty**.
+
 The first command prints this abbreviated summary. The file path depends on your working directory.
 
 ```text
