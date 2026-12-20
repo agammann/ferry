@@ -36,6 +36,7 @@ export function calendarLines(text) {
 class BudgetExceeded extends Error {}
 const parts = (line) => { const i=line.indexOf(':'); if(i<0) throw Error('Malformed property'); const [name,...parameters]=line.slice(0,i).split(';'); return {name:name.toUpperCase(),parameters,value:line.slice(i+1)}; };
 function instant(value, parameters) {
+  if (/^\d{8}$/.test(value)) throw Error('All-day DATE values are unsupported in occurrence audits. See the raw comparison under Event fields.');
   if (!/^\d{8}T\d{6}Z?$/.test(value)) throw Error('Only second-resolution date-times are supported');
   const n=value.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(Z?)$/); const target=Date.UTC(+n[1],+n[2]-1,+n[3],+n[4],+n[5],+n[6]);
   if(new Date(target).toISOString().slice(0,19).replace(/[-:]/g,'') !== value.slice(0,15)) throw Error('Invalid date-time');
@@ -84,7 +85,9 @@ function textValue(value) {
 function expand(group, start, end, budget) {
   if(group.some(e=>e.some(p=>!known.has(p.name)))) throw Error('Unsupported event property or component');
   const masters=group.filter(e=>!one(e,'RECURRENCE-ID')); if(masters.length!==1) throw Error('Missing or duplicate master');
-  const master=masters[0], dt=one(master,'DTSTART',true), duration=one(master,'DTEND') ? time(one(master,'DTEND'))-time(dt) : null;
+  const master=masters[0], dt=one(master,'DTSTART',true), finish=one(master,'DTEND');
+  // Validate the original wall time before shifting can normalize an invalid date.
+  const first=time(dt), duration=finish ? time(finish)-first : null;
   if(duration!==null && duration<0) throw Error('Negative duration');
   const fields={}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(master,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); fields[k]=textValue(p.value); } }
   const status=statusValue(one(master,'STATUS'), 'Unsupported status');
@@ -111,7 +114,7 @@ function expand(group, start, end, budget) {
   const excluded=new Set(); for(const p of master.filter(x=>x.name==='EXDATE')) for(const v of p.value.split(',')) excluded.add(time({...p,value:v}));
   const overrides=new Map(); for(const e of group.filter(x=>x!==master)) { if(e.some(p=>['RRULE','EXDATE'].includes(p.name))) throw Error('Unsupported recurrence on override'); const id=time(one(e,'RECURRENCE-ID',true)); if(overrides.has(id)) throw Error('Duplicate recurrence override'); overrides.set(id,e); }
   const found=new Set(), occurrences=[];
-  for(let i=0;i<count;i++) { const original=time(shifted(dt,i*step)); const over=overrides.get(original); if(over) found.add(original); if(excluded.has(original) && over) throw Error('Conflicting exclusion and override'); if(excluded.has(original)) continue;
+  for(let i=0;i<count;i++) { const original=i===0 ? first : time(shifted(dt,i*step)); const over=overrides.get(original); if(over) found.add(original); if(excluded.has(original) && over) throw Error('Conflicting exclusion and override'); if(excluded.has(original)) continue;
     let actual=original, f=fields, dur=duration, state=status;
     if(over) { const st=statusValue(one(over,'STATUS'), 'Unsupported override status'); if(!st && status) throw Error('Override omits status while master specifies status; effective status is uncertain'); state=st; if(state!=='CANCELLED') { actual=time(one(over,'DTSTART',true)); const finish=one(over,'DTEND'); dur=finish ? time(finish)-actual : duration; f={...fields}; for(const k of ['SUMMARY','DESCRIPTION','LOCATION']) { const p=one(over,k); if(p) { if(p.parameters.length) throw Error('Unsupported property parameters'); f[k]=textValue(p.value); } } } }
     if(state==='CANCELLED') continue; if(dur!==null && dur<0) throw Error('Negative duration'); if(actual>=start && actual<end) { const occurrence={original:new Date(original).toISOString(),start:new Date(actual).toISOString(),end:dur===null?null:new Date(actual+dur).toISOString(),status:state||null,fields:f}; budget.remaining-=Buffer.byteLength(JSON.stringify(occurrence),'utf8')+1; if(budget.remaining<0) throw new BudgetExceeded('Occurrence output budget exceeded'); occurrences.push(occurrence); }

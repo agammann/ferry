@@ -136,3 +136,19 @@ test('quoted IANA TZID preserves occurrence start and end', () => {
   const utc = event('DTSTART:20270310T090000Z');
   assert.equal(audit(utc, utc.replace('DTSTART:', 'DTSTART;TZID="America/New_York":')).status, 'unverifiable');
 });
+
+test('an impossible start without DTEND cannot roll into March', () => {
+  for (const rule of ['', '\nRRULE:FREQ=DAILY;COUNT=2']) {
+    const invalid = event('DTSTART:20270230T120000Z' + rule);
+    const result = audit(invalid, invalid.replace('20270230', '20270302'));
+    assert.equal(result.status, 'unverifiable');
+    assert.match(result.reason, /Invalid date-time/);
+  }
+});
+
+test('all-day dates direct reviewers to the raw comparison', () => {
+  const source = event('DTSTART;VALUE=DATE:20270302');
+  const result = audit(source, source);
+  assert.equal(result.status, 'unverifiable');
+  assert.match(result.reason, /All-day DATE.*raw comparison.*Event fields/);
+});
