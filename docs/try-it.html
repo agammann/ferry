@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferry · Compare calendar exports</title>
+<style>
+* { box-sizing:border-box }
+:root { --pine:#10493f; --ink:#163b34; --sub:#526960; --line:#cdd8ce; --rust:#a33914; --peach:#ffede1; --mint:#dcefe6 }
+body { margin:auto; padding:0 5%; max-width:1190px; background:#f8f8f2; color:var(--ink); font:16px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+header,.brand,nav,.top,.date,.row,.track,.pair,.options,footer,.head { display:flex; align-items:center; gap:14px }
+header,.top,.row,footer,.head { justify-content:space-between }
+header { height:78px; border-bottom:1px solid var(--line) }
+.brand { font:700 30px Georgia,serif; letter-spacing:-1.2px; gap:10px }
+a { color:var(--pine); text-underline-offset:4px }
+a:hover { color:var(--rust) }
+nav { font-size:14px; font-weight:600; gap:22px }
+h1,h2,p,pre { margin:0 }
+h1,h2,.value { font-family:Georgia,"Times New Roman",serif; font-weight:400 }
+h1 { font-size:clamp(34px,4.3vw,54px); letter-spacing:-.045em; line-height:1.1 }
+h2 { font-size:clamp(24px,2.6vw,32px); letter-spacing:-.035em; line-height:1.2 }
+.top { margin:30px 0 24px }
+p,small,footer,header nav,summary { color:var(--sub) }
+.top p { margin-top:8px }
+button,select,summary { cursor:pointer }
+button,select { font:600 16px system-ui,sans-serif; border:1px solid #95aaa0; color:var(--pine); background:transparent; padding:10px 16px; border-radius:7px }
+button:hover,select:hover { background:#e9f2ea }
+:focus-visible { outline:3px solid #1966ba; outline-offset:3px }
+.sheet { border:1px solid #bacbbf; background:#fffefa; border-radius:14px; overflow:hidden; box-shadow:0 5px 16px #193f3310 }
+.head { background:var(--pine); color:#fffef8; padding:22px 28px }
+.date { gap:19px }
+.calendar { border-radius:7px; color:var(--pine); background:#fffef5; text-align:center; min-width:60px; position:relative; padding:5px 9px 2px }
+.calendar:before,.calendar:after { content:""; position:absolute; background:#a3d9c6; border:2px solid var(--pine); width:5px; height:12px; top:-8px; left:10px; border-radius:5px }
+.calendar:after { right:10px; left:auto }
+.calendar strong { display:block; line-height:1; font-size:30px }
+small,.calendar,.badge,code,footer,pre,.track,.kicker { font-size:14px }
+.calendar,.kicker { text-transform:uppercase; font-weight:720; letter-spacing:.085em }
+.head small { display:block; color:#c2e2d5; margin-top:4px }
+.head code { color:#d8ede4 }
+.layout { display:grid; grid-template-columns:1fr 1.08fr }
+section { padding:24px 28px; min-width:0 }
+section + section { border-left:1px solid var(--line) }
+.badge { display:inline-block; background:var(--mint); color:var(--pine); font-weight:650; border-radius:5px; padding:4px 9px }
+.changed { background:var(--peach); color:var(--rust) }
+.pair { align-items:stretch; gap:0; margin:18px 0 22px }
+.pair > div { width:50%; border-left:3px solid var(--line); padding:5px 10px 9px 14px }
+.pair > div:last-child { background:var(--mint); border-color:#41806d }
+.pair > div.different { color:var(--rust); background:var(--peach); border-color:#cb582e }
+.value { display:block; font-size:clamp(22px,2vw,26px); margin-top:8px; line-height:1.18; letter-spacing:-.025em }
+.different .value { font-style:italic }
+label,.caption { font-size:14px; font-weight:650 }
+.options { margin:7px 0 12px; gap:0 }
+.options button { flex:1; border-radius:0; padding:10px 4px }
+.options button:first-child { border-radius:7px 0 0 7px }
+.options button:last-child { border-radius:0 7px 7px 0 }
+.options button + button { border-left:none }
+.options [aria-pressed=true] { background:var(--pine); color:white }
+.options button:focus-visible { z-index:1 }
+#explain { min-height:3em }
+.chart { --inset:22px; margin:19px 0 22px }
+.track { height:46px; gap:0; font-weight:600 }
+.track > span { width:62px }
+.rail { flex:1; height:100%; position:relative }
+.rail:before { content:""; position:absolute; inset:0 var(--inset); background:linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0 / 25% 100%; border-right:1px solid var(--line) }
+.rail:after { content:""; position:absolute; inset:50% var(--inset) auto; border-top:1px dashed #abbeb3 }
+.point { position:absolute; z-index:1; top:50%; left:calc(var(--inset) + (100% - 2 * var(--inset)) * var(--fraction,.25)); width:16px; height:16px; border:4px solid var(--pine); border-radius:50%; background:#fffefa; transform:translate(-50%,-50%) }
+#afterPoint { background:var(--pine) }
+#afterPoint.moved { background:var(--rust); border-color:var(--rust) }
+.times { display:flex; padding:6px 22px 0 84px; justify-content:space-between; font:14px ui-monospace,monospace; color:var(--sub) }
+.times span { width:0; display:flex; justify-content:center }
+select { min-width:110px; padding:9px }
+#timing { margin-top:12px }
+.results { border-top:1px solid var(--line); padding:16px 28px; background:#f0f5ee }
+#verdict { font-weight:660 }
+details { border-bottom:1px solid var(--line); padding:16px 0 }
+summary { font-weight:600 }
+table { border-collapse:collapse; width:100%; text-align:left; margin-top:12px; table-layout:fixed }
+th,td { padding:9px; border-top:1px solid var(--line); overflow-wrap:anywhere }
+th { font-size:14px }
+.raw { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:14px 0 }
+pre { background:#ebf0ea; padding:12px; white-space:pre-wrap; overflow-wrap:anywhere }
+footer { margin:20px 0 36px; flex-wrap:wrap }
+footer p { max-width:760px }
+@media(max-width:850px) {
+  body { padding:0 4% }
+  .layout { display:block }
+  section + section { border-left:0; border-top:1px solid var(--line) }
+  section,.results,.head { padding:17px }
+  .head code { display:none }
+  header { height:62px }
+  .top { margin:20px 0 16px; gap:8px }
+  .date { gap:12px }
+  .calendar { min-width:49px; padding:5px 4px 3px }
+  button { padding:10px 12px; font-size:15px }
+  .pair { margin:13px 0 }
+  .pair > div { padding:5px 8px 9px 10px }
+  .value { margin-top:4px }
+  .chart { margin:13px 0 }
+  .track { height:36px }
+  .times { font:14px system-ui,sans-serif; letter-spacing:-.055em }
+  .raw { display:block }
+  pre { margin-bottom:10px }
+  th,td { font-size:14px; padding:7px 3px }
+  td .badge { padding:3px }
+  .kicker { letter-spacing:.055em }
+}
+@media(max-width:420px) {
+  .top { align-items:flex-start }
+  h1 { font-size:30px }
+  h2 { font-size:22px }
+  .row { gap:6px }
+  .kicker { letter-spacing:0 }
+  .times { padding-left:72px; padding-right:16px }
+  .track > span { width:56px }
+  .chart { --inset:16px }
+}
+@media(max-width:358px) {
+  .times span:nth-child(even) { visibility:hidden }
+  .row { flex-wrap:wrap }
+}
+@media(max-width:600px) {
+  table,tbody { display:block }
+  thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+  tbody tr { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--line); padding:8px 0 }
+  td { border:0; padding:5px 2px }
+  td:first-child { font-weight:700; align-self:center }
+  td:last-child { grid-area:1/2; text-align:right }
+  td:nth-child(2):before,td:nth-child(3):before { content:attr(data-label); display:block; color:var(--sub); font-weight:600 }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 40 36" width="40" height="36" fill="none" stroke="#10493f" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 15V6H30V15M16 6V2H24V6M7 26L3 17L20 13L37 17L33 26M20 14V26"/>
+      <path d="M1 26Q6 30 11 26T21 26T31 26T41 26M1 32Q6 36 11 32T21 32T31 32T41 32"/>
+    </svg>Ferry
+  </div>
+  <nav><a href="https://github.com/agammann/ferry/tree/4c7062d028967278217b1192feea66d4c1bbb398/examples">Fixtures</a><a href="https://github.com/agammann/ferry">GitHub</a></nav>
+</header>
+<main>
+  <div class="top">
+    <div><h1>Calendar migration</h1><p>Compare a fictional appointment.</p></div>
+    <button id="reset">Reset</button>
+  </div>
+  <div class="sheet">
+    <div class="head">
+      <div class="date">
+        <div class="calendar" aria-hidden="true">Mar<strong>1</strong></div>
+        <div><h2>Synthetic appointment</h2><small>Monday, March 1, 2027 · UTC</small></div>
+      </div>
+      <code>UID demo-1</code>
+    </div>
+    <div class="layout">
+      <section aria-label="Compare descriptions">
+        <div class="row"><div class="kicker">Description</div><span class="badge" id="descStatus"></span></div>
+        <div class="pair">
+          <div><small>Before</small><span class="value" id="before"></span></div>
+          <div id="copy"><small>After</small><span class="value" id="after"></span></div>
+        </div>
+        <div class="caption" id="question">Migrated description</div>
+        <div class="options" role="group" aria-labelledby="question">
+          <button>Missing</button><button>Empty</button><button>Original</button>
+        </div>
+        <p id="explain"></p>
+      </section>
+      <section aria-label="Compare start times">
+        <div class="row"><div class="kicker">Start time · UTC</div><span class="badge" id="timeStatus"></span></div>
+        <div class="chart" aria-hidden="true">
+          <div class="track"><span>Before</span><div class="rail"><i class="point"></i></div></div>
+          <div class="track"><span>After</span><div class="rail"><i class="point" id="afterPoint"></i></div></div>
+          <div class="times"><span>08:00</span><span>09:00</span><span>10:00</span><span>11:00</span><span>12:00</span></div>
+        </div>
+        <div class="row">
+          <label for="hour">Migrated start</label>
+          <select id="hour">
+            <option>08:00</option><option selected>09:00</option><option>10:00</option><option>11:00</option><option>12:00</option>
+          </select>
+        </div>
+        <p id="timing"></p>
+      </section>
+    </div>
+    <div class="results" aria-live="polite" aria-atomic="true">
+      <div id="verdict"></div>
+      <p id="audit"></p>
+    </div>
+  </div>
+  <details>
+    <summary>Inspect event fields and iCalendar lines</summary>
+    <table aria-label="Field comparison">
+      <thead><tr><th>Field</th><th>Before</th><th>After</th><th>Result</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="raw">
+      <div><h3>Before</h3><pre id="left"></pre></div>
+      <div><h3 id="file"></h3><pre id="right"></pre></div>
+    </div>
+  </details>
+</main>
+<footer>
+  <p>Local sample only. One UTC event in 2027, from January 1 up to January 1, 2028 exclusive. This comparison covers the fields shown. Matching exports can share omissions.</p>
+  <nav><a href="https://github.com/agammann/ferry/blob/4c7062d028967278217b1192feea66d4c1bbb398/examples/before.ics">before.ics</a>
+  <a href="https://github.com/agammann/ferry/blob/4c7062d028967278217b1192feea66d4c1bbb398/examples/after.ics">after.ics</a></nav>
+</footer>
+<script>
+const get = id => document.getElementById(id);
+const choices = document.querySelectorAll('.options button');
+const hours = get('hour');
+// The two examples share the same UID and contain no repeated properties or escapes.
+const migrated = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:demo-1
+DTSTART:20270301T090000Z
+SUMMARY:Synthetic appointment
+END:VEVENT
+END:VCALENDAR`;
+const original = migrated.replace('END:VEVENT','DESCRIPTION:Bring a notebook\nEND:VEVENT');
+const fields = ['UID','DTSTART','SUMMARY','DESCRIPTION'];
+function read(text) {
+  const lines = text.split('\n');
+  return Object.fromEntries(fields.map(name => {
+    const line = lines.find(item => item.startsWith(name + ':'));
+    return [name,line?.slice(name.length + 1)];
+  }));
+}
+const before = read(original);
+// ferry.mjs distinguishes an absent line from a present line with no value.
+const show = value => value == null ? 'Missing' : value === '' ? 'Empty' : value;
+const descriptions = [undefined,'',before.DESCRIPTION];
+let mode = 0;
+function badge(element, changed) {
+  element.classList.toggle('changed',changed);
+  element.textContent = changed ? 'Changed' : 'Preserved';
+}
+function render() {
+  const hour = hours.value.slice(0,2);
+  const value = descriptions[mode];
+  const line = value === undefined ? '' : 'DESCRIPTION:' + value + '\n';
+  const text = migrated.replace('T090000Z','T' + hour + '0000Z').replace('END:VEVENT',line + 'END:VEVENT');
+  const after = read(text);
+  // For these single-value fields the raw line comparison reduces to string equality.
+  const changes = fields.filter(name => before[name] !== after[name]);
+  const moved = changes.includes('DTSTART');
+  const different = changes.includes('DESCRIPTION');
+  choices.forEach((button,i) => button.setAttribute('aria-pressed',i === mode));
+  get('before').textContent = before.DESCRIPTION;
+  get('after').textContent = show(after.DESCRIPTION);
+  get('copy').classList.toggle('different',different);
+  badge(get('descStatus'),different);
+  badge(get('timeStatus'),moved);
+  get('explain').textContent = [
+    'The migrated export omits the DESCRIPTION line entirely.',
+    'The DESCRIPTION line exists with nothing after its colon.',
+    'The migrated copy keeps “Bring a notebook” exactly.'
+  ][mode];
+  get('afterPoint').style.setProperty('--fraction',(Number(hour) - 8) / 4);
+  get('afterPoint').classList.toggle('moved',moved);
+  get('timing').textContent = moved ? 'The start moves from 09:00 to ' + hours.value + ' UTC.' : 'Both exports start at 09:00 UTC.';
+  // Every preset stays in the audit window. These literal descriptions need no decoding.
+  get('verdict').textContent = changes.length ? 'Event changed · ' + changes.join(' and ') : 'Event preserved · All four fields match';
+  get('audit').textContent = '2027 occurrence ' + (moved || different ? 'changed' : 'preserved') +
+    ' · ' + hours.value + ' UTC · Description ' + (different ? show(value).toLowerCase() : 'preserved');
+  const body = document.querySelector('tbody');
+  body.replaceChildren();
+  fields.forEach(name => {
+    const row = body.insertRow();
+    [name,show(before[name]),show(after[name]),''].forEach((content,i) => {
+      const cell = row.insertCell();
+      cell.dataset.label = ['Field','Before','After','Result'][i];
+      cell.textContent = content;
+    });
+    const result = document.createElement('span');
+    result.className = 'badge';
+    badge(result,changes.includes(name));
+    row.lastElementChild.append(result);
+  });
+  get('file').textContent = text === migrated ? 'After' : 'After · simulated';
+  get('question').textContent = text === migrated ? 'Migrated description' : 'Migrated description · simulated';
+  get('left').textContent = original;
+  get('right').textContent = text;
+}
+choices.forEach((button,i) => button.onclick = () => {
+  mode = i;
+  render();
+});
+hours.onchange = render;
+get('reset').onclick = () => {
+  mode = 0;
+  hours.value = '09:00';
+  document.querySelector('details').open = false;
+  render();
+};
+render();
+</script>
+</body>
+</html>
+<!--
+MIT License
+
+Copyright (c) 2026 Ferry contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

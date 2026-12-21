@@ -2,6 +2,8 @@
 
 Ferry compares two local `.ics` exports before and after a calendar migration. It reports changes in event properties and compares supported occurrences within a date window. It reads the exports in place and writes JSON and offline HTML reports on your computer.
 
+**[Compare the calendar exports](https://project-demos.alx21.chatgpt.site/ferry/)** · [Demo source](https://github.com/agammann/ferry/blob/main/docs/try-it.html)
+
 The [original appointment](examples/before.ics) says **Bring a notebook**. The [migrated copy](examples/after.ics) drops the description, so Ferry reports **Missing**. A blank `DESCRIPTION:` line would show **Empty**.
 
 Requires Node.js 20 or later. The command runs directly from the source folder using Node's built-in modules. Try the included fictional exports first.
