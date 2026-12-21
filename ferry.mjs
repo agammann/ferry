@@ -41,7 +41,19 @@ const rawValues = new WeakMap();
 export function compare(before, after) {
   checkCalendarSizes(before, after);
   const left = parse(before), right = parse(after), findings = [];
-  const index = events => { const m = new Map(); for (const e of events) { const uid = e.fields.UID?.[0]; if (uid) m.set(uid, [...(m.get(uid) || []), e]); else findings.push({status:'unverifiable', reason:'Event without UID'}); } return m; };
+  const index = events => {
+    const m = new Map();
+    for (const event of events) {
+      const uid = event.fields.UID?.[0];
+      // Raw fields include the property name. Check the value but keep the literal key.
+      if (!uid || !uid.slice(uid.indexOf(':') + 1).trim()) {
+        findings.push({status:'unverifiable', reason:'Event without UID'});
+        continue;
+      }
+      m.set(uid, [...(m.get(uid) || []), event]);
+    }
+    return m;
+  };
   const a = index(left), b = index(right);
   for (const uid of new Set([...a.keys(), ...b.keys()])) {
     const x = a.get(uid) || [], y = b.get(uid) || [];

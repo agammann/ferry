@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compare, html, parse } from '../ferry.mjs';
+import { auditOccurrences } from '../occurrences.mjs';
 const event = s => `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:one\n${s}\nEND:VEVENT\nEND:VCALENDAR`;
 test('identical supported fields are preserved',()=>assert.equal(compare(event('SUMMARY:Hello'),event('SUMMARY:Hello')).findings[0].status,'preserved'));
 test('dropped description is changed',()=>assert.deepEqual(compare(event('DESCRIPTION:hi'),event('SUMMARY:hi')).findings[0].changedFields,['SUMMARY','DESCRIPTION']));
@@ -48,4 +49,31 @@ test('raw comparison ignores property name case but preserves value case', () =>
 test('raw comparison ignores TZID parameter name case', () => {
   const source = event('DTSTART;TZID=America/New_York:20270315T090000\nDTEND;TZID=America/New_York:20270315T100000');
   assert.equal(compare(source, source.replaceAll('TZID=', 'tzid=')).findings[0].status, 'preserved');
+});
+
+test('blank UIDs cannot pair events in either comparison', () => {
+  for (const uid of ['', ' \t ', '\r\n  \t']) {
+    const source = event('DTSTART:20270310T090000Z\nSUMMARY:Review').replace('UID:one', 'uid:' + uid);
+    for (const target of [source, source.replace('Review', 'Updated')]) {
+      const raw = compare(source, target);
+      const audit = auditOccurrences(source, target, '2027-03-01', '2027-04-01');
+      for (const {findings} of [raw, audit]) {
+        assert.equal(findings.length, 2);
+        for (const finding of findings) {
+          assert.equal(finding.status, 'unverifiable');
+          assert.match(finding.reason, /UID/);
+        }
+      }
+    }
+  }
+});
+
+test('nonblank UID values remain literal in both comparisons', () => {
+  const source = event('DTSTART:20270310T090000Z').replace('UID:one', 'UID: team:one ');
+  for (const check of [compare, auditOccurrences]) {
+    const findings = target => check(source, target, '2027-03-01', '2027-04-01').findings;
+    assert.equal(findings(source)[0].status, 'preserved');
+    assert.deepEqual(findings(source.replace(' team:one ', 'team:one')).map(f => f.status),
+                     ['unverifiable', 'unverifiable']);
+  }
 });
