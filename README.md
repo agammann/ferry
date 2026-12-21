@@ -2,14 +2,14 @@
 
 Ferry compares two local `.ics` exports before and after a calendar migration. It reports changes in event properties and compares supported occurrences within a date window. It reads the exports in place and writes JSON and offline HTML reports on your computer.
 
+The [original appointment](examples/before.ics) says **Bring a notebook**. The [migrated copy](examples/after.ics) drops the description, so Ferry reports **Missing**. A blank `DESCRIPTION:` line would show **Empty**.
+
 Requires Node.js 20 or later. The command runs directly from the source folder using Node's built-in modules. Try the included fictional exports first.
 
 ```sh
 node ferry.mjs examples/before.ics examples/after.ics report.json 2027-01-01 2028-01-01
 node --test
 ```
-
-In `before.ics`, `DESCRIPTION` is `Bring a notebook`. `after.ics` omits the field, so the HTML report shows **Missing**. A line containing only `DESCRIPTION:` would show **Empty**.
 
 The first command prints this abbreviated summary. The file path depends on your working directory.
 
