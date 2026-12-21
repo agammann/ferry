@@ -152,3 +152,11 @@ test('all-day dates direct reviewers to the raw comparison', () => {
   assert.equal(result.status, 'unverifiable');
   assert.match(result.reason, /All-day DATE.*raw comparison.*Event fields/);
 });
+
+test('an alarm UID does not compete with the event UID', () => {
+  const source = event('DTSTART:20270310T090000Z\nBEGIN:VALARM\nUID:reminder\nACTION:DISPLAY\nTRIGGER:-PT5M\nDESCRIPTION:Reminder\nEND:VALARM');
+  const result = audit(source, source);
+  assert.equal(result.uid, 'a');
+  assert.equal(result.status, 'unverifiable');
+  assert.match(result.reason, /component/);
+});

@@ -63,7 +63,7 @@ function parse(lines) {
     if(line.startsWith('BEGIN:')) { depth++; e.push({name:'UNSUPPORTED-COMPONENT',value:line,parameters:[]}); continue; }
     if(line.startsWith('END:') && depth) { depth--; continue; }
     if(line==='END:VEVENT') { events.push(e); e=null; continue; }
-    if(line) e.push(parts(line));
+    if(!depth && line) e.push(parts(line));
   }
   if(e) throw Error('Unterminated event'); return events;
 }
