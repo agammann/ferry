@@ -1,4 +1,5 @@
 // Bounded, deliberately small RFC 5545 subset. All unsupported semantics block conclusions.
+import { isDeepStrictEqual } from 'node:util';
 const known = new Set(['UID','DTSTART','DTEND','SUMMARY','DESCRIPTION','LOCATION','STATUS','RRULE','EXDATE','RECURRENCE-ID','DTSTAMP','LAST-MODIFIED','CREATED','SEQUENCE']);
 export const MAX_INPUT_BYTES = 1024 * 1024;
 const MAX_OCCURRENCE_BYTES = 1024 * 1024;
@@ -37,8 +38,9 @@ class BudgetExceeded extends Error {}
 const parts = (line) => { const i=line.indexOf(':'); if(i<0) throw Error('Malformed property'); const [name,...parameters]=line.slice(0,i).split(';'); return {name:name.toUpperCase(),parameters,value:line.slice(i+1)}; };
 function instant(value, parameters) {
   if (/^\d{8}$/.test(value)) throw Error('All-day DATE values are unsupported in occurrence audits. See the raw comparison under Event fields.');
-  if (!/^\d{8}T\d{6}Z?$/.test(value)) throw Error('Only second-resolution date-times are supported');
-  const n=value.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(Z?)$/); const target=Date.UTC(+n[1],+n[2]-1,+n[3],+n[4],+n[5],+n[6]);
+  const n = value.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z?$/);
+  if (!n) throw Error('Only second-resolution date-times are supported');
+  const target = Date.UTC(+n[1], +n[2]-1, +n[3], +n[4], +n[5], +n[6]);
   if(new Date(target).toISOString().slice(0,19).replace(/[-:]/g,'') !== value.slice(0,15)) throw Error('Invalid date-time');
   const dateTimeParameters = parameters.filter(parameter => !/^VALUE=DATE-TIME$/i.test(parameter));
   if (parameters.length - dateTimeParameters.length > 1) throw Error('Duplicate date-time value parameter');
@@ -131,7 +133,7 @@ export function auditOccurrences(before,after,startDate,endDate) {
   const group=lines=> { const m=new Map(); for(const e of parse(lines)) { const uid=one(e,'UID'); if(!uid || uid.parameters.length || !uid.value) { m.set(Symbol(),[e]); continue; } m.set(uid.value,[...(m.get(uid.value)||[]),e]); } return m; }; const a=group(leftLines),b=group(rightLines), findings=[], budget={remaining:MAX_OCCURRENCE_BYTES};
   for(const uid of new Set([...a.keys(),...b.keys()])) { if(typeof uid!=='string'||!a.has(uid)||!b.has(uid)) { findings.push({uid:typeof uid==='string'?uid:null,status:'unverifiable',reason:'Unmatched or missing UID; rewritten identities require review'}); continue; }
     const previous=budget.remaining;
-    try { const left=expand(a.get(uid),start,end,budget),right=expand(b.get(uid),start,end,budget); findings.push({uid,status:JSON.stringify(left)===JSON.stringify(right)?'preserved':'changed',before:left,after:right}); } catch(e) { if(e instanceof BudgetExceeded) throw e; budget.remaining=previous; findings.push({uid,status:'unverifiable',reason:e.message}); }
+    try { const left=expand(a.get(uid),start,end,budget),right=expand(b.get(uid),start,end,budget); findings.push({uid,status:isDeepStrictEqual(left,right)?'preserved':'changed',before:left,after:right}); } catch(e) { if(e instanceof BudgetExceeded) throw e; budget.remaining=previous; findings.push({uid,status:'unverifiable',reason:e.message}); }
   }
   return {window:{start:startDate,endExclusive:endDate,timezone:'UTC'},findings};
 }
