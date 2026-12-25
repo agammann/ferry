@@ -127,6 +127,7 @@ footer p { max-width:760px }
   td:last-child { grid-area:1/2; text-align:right }
   td:nth-child(2):before,td:nth-child(3):before { content:attr(data-label); display:block; color:var(--sub); font-weight:600 }
 }
+.practice{margin:24px 0;padding:18px;border:1px solid currentColor;border-radius:12px}#recurrence-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}#recurrence-inputs fieldset{min-width:0}#recurrence-inputs label{display:block;margin:8px 0}#recurrence-inputs input,#recurrence-inputs select{display:block;width:100%;max-width:100%;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:6px;font:inherit}.practice pre{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -197,6 +198,8 @@ footer p { max-width:760px }
       <div><h3 id="file"></h3><pre id="right"></pre></div>
     </div>
   </details>
+<section class="practice"><h2>Compare editable recurring appointments</h2><p>Fictional weekly events with fixed UTC offsets only. This practice compares explicit UTC instants and does not model daylight saving, IANA timezone rules or all iCalendar features.</p>
+<div id="recurrence-inputs"></div><p id="recurrence-status" role="status"></p><pre id="recurrence-list"></pre></section>
 </main>
 <footer>
   <p>Local sample only. One UTC event in 2027, from January 1 up to January 1, 2028 exclusive. This comparison covers the fields shown. Matching exports can share omissions.</p>
@@ -293,6 +296,39 @@ get('reset').onclick = () => {
   render();
 };
 render();
+
+const recurrenceFields=['start','offset','count','summary','description'];
+const examples=[['Before','2027-03-01T09:00','0','3','Weekly appointment','Bring a notebook'],['After','2027-03-01T10:00','60','3','Weekly appointment','Bring a notebook']];
+const container=get('recurrence-inputs');
+for(let i=0;i<2;i++){
+  const box=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=examples[i][0];box.append(legend);
+  recurrenceFields.forEach((key,j)=>{
+    const label=document.createElement('label');label.textContent=key==='offset'?'Fixed UTC offset':key==='count'?'Weekly occurrences':key;
+    let input;
+    if(key==='offset'){input=document.createElement('select');for(const value of [-480,-300,0,60,330,540])input.add(new Option((value>=0?'+':'')+value+' minutes',value));}
+    else{input=document.createElement('input');input.type=key==='start'?'datetime-local':key==='count'?'number':'text';if(key==='count'){input.min='1';input.max='8';}else if(input.type==='text')input.maxLength=100;}
+    input.id='rec-'+i+'-'+key;input.value=examples[i][j+1];input.setAttribute('aria-label',examples[i][0]+' '+label.textContent);label.append(input);box.append(label);input.addEventListener('input',recurrence);
+  });container.append(box);
+}
+function recurrence(){
+  const results=[0,1].map(i=>{
+    const values=Object.fromEntries(recurrenceFields.map(key=>[key,get('rec-'+i+'-'+key).value]));
+    const start=Date.parse(values.start+'Z')-Number(values.offset)*60000,count=Number(values.count);
+    if(!values.start||!Number.isFinite(start)||!Number.isInteger(count)||count<1||count>8)return null;
+    const times=Array.from({length:count},(_,n)=>new Date(start+n*7*24*3600000).toISOString());
+    return {values,times};
+  });
+  const [a,b]=results;
+  if(!a||!b){get('recurrence-status').textContent='Enter valid starts and 1–8 weekly occurrences.';get('recurrence-list').textContent='';return;}
+  const raw=recurrenceFields.filter(key=>a.values[key]!==b.values[key]);
+  const sameTimes=JSON.stringify(a.times)===JSON.stringify(b.times);
+  const sameProps=a.values.summary===b.values.summary&&a.values.description===b.values.description;
+  get('recurrence-status').textContent=(raw.length?'Raw changes: '+raw.join(', '):'Raw values unchanged')+' · '+(sameTimes?'UTC occurrences preserved':'UTC occurrences changed')+' · '+(sameProps?'Properties preserved':'Properties changed');
+  get('recurrence-list').textContent='Before UTC\n'+a.times.join('\n')+'\nAfter UTC\n'+b.times.join('\n');
+}
+get('reset').addEventListener('click',()=>{examples.forEach((row,i)=>recurrenceFields.forEach((key,j)=>get('rec-'+i+'-'+key).value=row[j+1]));recurrence();});
+recurrence();
+
 </script>
 </body>
 </html>
