@@ -90,7 +90,8 @@ function renderFinding(finding) {
   }
   if (finding.before && status === 'changed') {
     const describe = list => list.map(item => [
-      item.start, item.end && 'Ends ' + item.end, item.status,
+      item.start, item.original && item.original !== item.start && 'Originally scheduled for ' + item.original,
+      item.end && 'Ends ' + item.end, item.status,
       ...Object.entries(item.fields).map(([key,value]) => key + ': ' + value)
     ].filter(Boolean).join('\n')).join('\n\n') || 'No occurrences in this window';
     body += `<details><summary>Compare occurrences</summary>${comparison('Times in UTC',describe(finding.before),describe(finding.after))}</details>`;
