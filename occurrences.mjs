@@ -8,7 +8,12 @@ export function checkCalendarSizes(before, after) {
 }
 
 export function calendarLines(text) {
-  const lines = text.replace(/^\uFEFF/, '').replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  // Latin-1 maps each byte one-to-one so a fold can split a UTF-8 sequence.
+  const unfold = value => value.replace(/\r?\n[ \t]/g, '');
+  const decoded = Buffer.isBuffer(text)
+    ? Buffer.from(unfold(text.toString('latin1')), 'latin1').toString('utf8')
+    : unfold(text);
+  const lines = decoded.replace(/^\uFEFF/, '').split(/\r?\n/);
   const components = [];
   let completeCalendar = false;
   for (let index = 0; index < lines.length; index++) {
@@ -36,7 +41,7 @@ export function calendarLines(text) {
 
 class BudgetExceeded extends Error {}
 const parts = (line) => { const i=line.indexOf(':'); if(i<0) throw Error('Malformed property'); const [name,...parameters]=line.slice(0,i).split(';'); return {name:name.toUpperCase(),parameters,value:line.slice(i+1)}; };
-function instant(value, parameters) {
+function instant(value, parameters, formatters) {
   if (/^\d{8}$/.test(value)) throw Error('All-day DATE values are unsupported in occurrence audits. See the raw comparison under Event fields.');
   const n = value.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z?$/);
   if (!n) throw Error('Only second-resolution date-times are supported');
@@ -47,8 +52,12 @@ function instant(value, parameters) {
   if(value.endsWith('Z')) { if(dateTimeParameters.length) throw Error('UTC date-time has parameters'); return target; }
   if(dateTimeParameters.length !== 1 || !/^TZID=/i.test(dateTimeParameters[0])) throw Error('Floating or unsupported date-time');
   const tzid=dateTimeParameters[0].slice(5);
-  const zone=tzid.replace(/^"([^"]+)"$/, '$1'); let fmt;
-  try { fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}); } catch { throw Error('Unknown time zone: '+zone); }
+  const zone=tzid.replace(/^"([^"]+)"$/, '$1');
+  let fmt = formatters.get(zone);
+  if (!fmt) {
+    try { fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}); } catch { throw Error('Unknown time zone: '+zone); }
+    formatters.set(zone, fmt);
+  }
   const local = t => { const p=Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value])); return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second); };
   const offsets=new Set(); for(let h=-36;h<=36;h+=6) { const t=target+h*3600000; offsets.add(local(t)-t); }
   const matches=[...offsets].map(o=>target-o).filter(t=>local(t)===target);
@@ -68,7 +77,6 @@ function parse(lines) {
   if(e) throw Error('Unterminated event'); return events;
 }
 const one=(e,name,required=false)=> { const p=e.filter(x=>x.name===name); if(p.length>1 || (required && p.length!==1)) throw Error('Invalid or repeated '+name); return p[0]; };
-function time(p) { if(!p) throw Error('Missing date-time'); return instant(p.value,p.parameters); }
 function shifted(p,days) { const match=p.value.match(/^(\d{8})T(\d{6})(Z?)$/); if(!match) throw Error('Unsupported date-time'); const d=new Date(Date.UTC(+match[1].slice(0,4),+match[1].slice(4,6)-1,+match[1].slice(6,8)+days)); return {...p,value:d.toISOString().slice(0,10).replace(/-/g,'')+'T'+match[2]+match[3]}; }
 const upperToken = value => value.replace(/[a-z]/g, c => c.toUpperCase());
 function statusValue(property, reason) {
@@ -84,7 +92,7 @@ function textValue(value) {
     throw Error('Unsupported TEXT escape');
   });
 }
-function expand(group, start, end, budget) {
+function expand(group, start, end, budget, time) {
   if(group.some(e=>e.some(p=>!known.has(p.name)))) throw Error('Unsupported event property or component');
   const masters=group.filter(e=>!one(e,'RECURRENCE-ID')); if(masters.length!==1) throw Error('Missing or duplicate master');
   const master=masters[0], dt=one(master,'DTSTART',true), finish=one(master,'DTEND');
@@ -131,9 +139,15 @@ export function auditOccurrences(before,after,startDate,endDate) {
   const leftLines = calendarLines(before), rightLines = calendarLines(after);
   if(leftLines.includes('BEGIN:VTIMEZONE') || rightLines.includes('BEGIN:VTIMEZONE')) return {window:{start:startDate,endExclusive:endDate,timezone:'UTC'},findings:[{status:'unverifiable',reason:'Embedded VTIMEZONE definitions are not interpreted'}]};
   const group=lines=> { const m=new Map(); for(const e of parse(lines)) { const uid=one(e,'UID'); if(!uid || uid.parameters.length || !uid.value.trim()) { m.set(Symbol(),[e]); continue; } m.set(uid.value,[...(m.get(uid.value)||[]),e]); } return m; }; const a=group(leftLines),b=group(rightLines), findings=[], budget={remaining:MAX_OCCURRENCE_BYTES};
+  // Reuse formatters only within this audit. Offsets still depend on each date.
+  const formatters = new Map();
+  function time(p) {
+    if (!p) throw Error('Missing date-time');
+    return instant(p.value, p.parameters, formatters);
+  }
   for(const uid of new Set([...a.keys(),...b.keys()])) { if(typeof uid!=='string'||!a.has(uid)||!b.has(uid)) { findings.push({uid:typeof uid==='string'?uid:null,status:'unverifiable',reason:'Unmatched or missing UID; rewritten identities require review'}); continue; }
     const previous=budget.remaining;
-    try { const left=expand(a.get(uid),start,end,budget),right=expand(b.get(uid),start,end,budget); findings.push({uid,status:isDeepStrictEqual(left,right)?'preserved':'changed',before:left,after:right}); } catch(e) { if(e instanceof BudgetExceeded) throw e; budget.remaining=previous; findings.push({uid,status:'unverifiable',reason:e.message}); }
+    try { const left=expand(a.get(uid),start,end,budget,time),right=expand(b.get(uid),start,end,budget,time); findings.push({uid,status:isDeepStrictEqual(left,right)?'preserved':'changed',before:left,after:right}); } catch(e) { if(e instanceof BudgetExceeded) throw e; budget.remaining=previous; findings.push({uid,status:'unverifiable',reason:e.message}); }
   }
   return {window:{start:startDate,endExclusive:endDate,timezone:'UTC'},findings};
 }

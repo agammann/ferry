@@ -55,3 +55,34 @@ test('the HTML link resolves to the saved file and appears only on success', () 
   assert.equal(retry.stdout, '');
   assert.doesNotMatch(retry.stderr, /Open HTML report/);
 }));
+
+function summaryInput(accent, continuation) {
+  const summary = 'SUMMARY:' + 'A'.repeat(66) + accent;
+  const bytes = Buffer.from(calendar.replace('END:VEVENT', summary + '\nEND:VEVENT').replaceAll('\n', '\r\n'));
+  if (!continuation) return bytes;
+  const cut = bytes.indexOf('SUMMARY:') + 75;
+  return Buffer.concat([bytes.subarray(0, cut), Buffer.from('\r\n' + continuation), bytes.subarray(cut)]);
+}
+
+test('a fold inside UTF-8 cannot hide a SUMMARY change', () => setup(({dir,a,b}) => {
+  writeFileSync(a, summaryInput('é', ' '));
+  writeFileSync(b, summaryInput('è', ' '));
+  const out = join(dir, 'report.json');
+  assert.equal(run(a,b,out).status, 0);
+  const report = JSON.parse(readFileSync(out, 'utf8'));
+  assert.deepEqual(report.findings[0].changedFields, ['SUMMARY']);
+  const [finding] = report.occurrenceAudit.findings;
+  assert.equal(finding.status, 'changed');
+  assert.equal(finding.before[0].fields.SUMMARY, 'A'.repeat(66) + 'é');
+  assert.equal(finding.after[0].fields.SUMMARY, 'A'.repeat(66) + 'è');
+}));
+
+test('a tab fold inside UTF-8 compares equal to intact text', () => setup(({dir,a,b}) => {
+  writeFileSync(a, summaryInput('é', '\t'));
+  writeFileSync(b, summaryInput('é'));
+  const out = join(dir, 'report.json');
+  assert.equal(run(a,b,out).status, 0);
+  const report = JSON.parse(readFileSync(out, 'utf8'));
+  assert.equal(report.findings[0].status, 'preserved');
+  assert.equal(report.occurrenceAudit.findings[0].status, 'preserved');
+}));
