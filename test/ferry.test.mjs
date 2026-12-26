@@ -38,6 +38,21 @@ test('report distinguishes dropped, empty and changed values without changing JS
   assert.doesNotMatch(JSON.stringify(report), /Bring a notebook/);
 });
 
+test('the occurrence report distinguishes a moved instance from a regular start at the same time', () => {
+  const series = event('DTSTART:20270310T090000Z\nRRULE:FREQ=DAILY;COUNT=2');
+  const before = series.replace('END:VCALENDAR',
+    'BEGIN:VEVENT\nUID:one\nRECURRENCE-ID:20270311T090000Z\nDTSTART:20270311T100000Z\nEND:VEVENT\nEND:VCALENDAR');
+  const after = event('DTSTART:20270311T100000Z');
+  const report = compare(before, after);
+  report.occurrenceAudit = auditOccurrences(before, after, '2027-03-11', '2027-03-12');
+  const [finding] = report.occurrenceAudit.findings;
+  assert.equal(finding.status, 'changed');
+  assert.equal(finding.before[0].start, finding.after[0].start);
+  const page = html(report);
+  assert.ok(page.includes('Originally scheduled for 2027-03-11T09:00:00.000Z'));
+  assert.equal(page.match(/Originally scheduled for/g).length, 1);
+});
+
 test('raw comparison ignores property name case but preserves value case', () => {
   const source = event('SUMMARY:Workshop');
   const renamed = source.replace('UID:', 'uid:').replace('SUMMARY:', 'summary:');
