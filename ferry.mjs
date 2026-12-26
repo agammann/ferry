@@ -11,7 +11,7 @@ function readCalendar(path, remaining) {
     const bytes=Buffer.alloc(remaining+1); let used=0, n;
     while(used<bytes.length && (n=readSync(fd,bytes,used,bytes.length-used,null))>0) used+=n;
     if(used>remaining) throw Error('Calendar input budget exceeded');
-    return {text:bytes.toString('utf8',0,used), bytes:used};
+    return bytes.subarray(0,used);
   } finally { closeSync(fd); }
 }
 
@@ -65,7 +65,9 @@ export function compare(before, after) {
     if (changes.length) rawValues.set(finding, [x[0].fields, y[0].fields]);
     findings.push(finding);
   }
-  return {version:1, inputSha256: [before,after].map(s => createHash('sha256').update(s).digest('hex')), counts:{before:left.length,after:right.length}, findings, limitations:['Raw field comparison only; timezone representations are not normalized.', 'Recurrences, exceptions, alarms and unknown properties are not interpreted.', 'Two exports cannot prove source completeness.']};
+  // Fingerprint the decoded input with its original line folds.
+  const inputSha256 = [before,after].map(s => createHash('sha256').update(s.toString('utf8')).digest('hex'));
+  return {version:1, inputSha256, counts:{before:left.length,after:right.length}, findings, limitations:['Raw field comparison only; timezone representations are not normalized.', 'Recurrences, exceptions, alarms and unknown properties are not interpreted.', 'Two exports cannot prove source completeness.']};
 }
 const escape = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
@@ -149,9 +151,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!before || !after || !output || !start || !end) { console.error('Usage: node ferry.mjs BEFORE.ics AFTER.ics REPORT.json START_DATE END_EXCLUSIVE'); process.exitCode = 2; }
   else try {
     const left = readCalendar(before, MAX_INPUT_BYTES);
-    const right = readCalendar(after, MAX_INPUT_BYTES - left.bytes);
-    const report = compare(left.text, right.text);
-    report.occurrenceAudit = auditOccurrences(left.text, right.text, start, end);
+    const right = readCalendar(after, MAX_INPUT_BYTES - left.length);
+    const report = compare(left, right);
+    report.occurrenceAudit = auditOccurrences(left, right, start, end);
     writeReports(output, report);
     const fields = new Set(report.findings.flatMap(f => f.changedFields ?? []));
     console.log(`Events: ${report.counts.before} before, ${report.counts.after} after`);
